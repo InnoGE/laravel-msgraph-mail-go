@@ -243,13 +243,7 @@ graph := httpclienttest.New(client).
     PreventStrayRequests()
 ```
 
-To run this package's own checks:
-
-```shell
-gofmt -l .
-go vet ./...
-go test -race ./...
-```
+To work on the package itself, see [CONTRIBUTING](CONTRIBUTING.md) for the checks every change must pass.
 
 ## Changelog
 

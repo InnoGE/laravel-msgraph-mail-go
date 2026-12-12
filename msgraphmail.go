@@ -85,7 +85,7 @@ func (p *Package) Register(app *laravel.Registrar) error {
 
 	app.Services(client)
 	app.Mailer(Mailer, &Transport{client: client, saveToSentItems: cfg.SaveToSentItems})
-	app.Commands(&SendTestMail{})
+	app.Commands(&sendTestMail{})
 
 	return nil
 }

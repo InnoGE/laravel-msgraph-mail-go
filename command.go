@@ -8,29 +8,29 @@ import (
 	"go.laravel.com/mail"
 )
 
-// SendTestMail is the msgraph-mail:send-test command, which sends a short test
+// sendTestMail is the msgraph-mail:send-test command, which sends a short test
 // mail through a Microsoft Graph mailer.
-type SendTestMail struct {
+type sendTestMail struct {
 	from, to, mailer string
 }
 
 // Name returns the command's name.
-func (*SendTestMail) Name() string { return "msgraph-mail:send-test" }
+func (*sendTestMail) Name() string { return "msgraph-mail:send-test" }
 
 // Description returns the command's summary.
-func (*SendTestMail) Description() string {
+func (*sendTestMail) Description() string {
 	return "Send a test email through a Microsoft Graph mailer"
 }
 
 // Flags declares the command's options.
-func (s *SendTestMail) Flags(flags *flag.FlagSet) {
+func (s *sendTestMail) Flags(flags *flag.FlagSet) {
 	flags.StringVar(&s.to, "to", "", "The `address` to send the test mail to")
 	flags.StringVar(&s.from, "from", "", "The `mailbox` to send from, instead of MAIL_FROM_ADDRESS")
 	flags.StringVar(&s.mailer, "mailer", "", "The `mailer` to send through, instead of the default mailer")
 }
 
 // Run sends the test mail, asking for the recipient when --to is missing.
-func (s *SendTestMail) Run(ctx context.Context, c *console.Console) error {
+func (s *sendTestMail) Run(ctx context.Context, c *console.Console) error {
 	to := s.to
 	if to == "" {
 		var err error

@@ -2,11 +2,13 @@ package msgraphmail_test
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/httpclienttest"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/mail"
 
 	msgraphmail "github.com/InnoGE/laravel-msgraph-mail-go"
 )
@@ -39,6 +41,13 @@ func newAppWith(t testing.TB, pkg *msgraphmail.Package, with ...laraveltest.Opti
 	return laraveltest.New(t, laravel.Options{Packages: []laravel.Package{pkg}}, with...)
 }
 
+// send sends message to reader@example.test through the default mailer.
+func send(t testing.TB, client *laraveltest.Client, message mail.Message) error {
+	t.Helper()
+
+	return mail.To(mail.Addr("reader@example.test")).Send(client.Context(), message)
+}
+
 // fake answers the token endpoint and fails every request no pattern matches.
 func fake(client *laraveltest.Client) *httpclienttest.Fake {
 	return httpclienttest.New(client).
@@ -51,6 +60,23 @@ func message(req *httpclienttest.Request) map[string]any {
 	m, _ := req.Data()["message"].(map[string]any)
 
 	return m
+}
+
+// permanent mirrors the framework's rule for failing a queued email for good
+// (go.laravel.com deliveries.go): a Permanent method found through single
+// Unwraps, and every error of a join permanent.
+func permanent(err error) bool {
+	switch err := err.(type) {
+	case interface{ Permanent() bool }:
+		return err.Permanent()
+	case interface{ Unwrap() error }:
+		return permanent(err.Unwrap())
+	case interface{ Unwrap() []error }:
+		errs := err.Unwrap()
+		return len(errs) > 0 && !slices.ContainsFunc(errs, func(err error) bool { return !permanent(err) })
+	}
+
+	return false
 }
 
 // equalJSON reports whether got encodes like want.

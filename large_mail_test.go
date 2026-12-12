@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"go.laravel.com/httpclient"
 	"go.laravel.com/httpclienttest"
 	"go.laravel.com/mail"
 
@@ -121,6 +122,20 @@ func TestKeepsLargeMailInSentItemsWhenAsked(t *testing.T) {
 	})
 }
 
+func TestSendsLargeMailWhoseDraftHasNoInternetMessageID(t *testing.T) {
+	client := newApp(t)
+	graph := draftFake(fake(client).Respond(messagesURL, httpclienttest.JSON(map[string]any{"id": "draft-id"})))
+
+	if err := send(t, client, largeMessage()); err != nil {
+		t.Fatal(err)
+	}
+
+	graph.AssertSent(func(req *httpclienttest.Request) bool { return req.URL == draftURL+"/send" })
+	graph.AssertNotSent(func(req *httpclienttest.Request) bool {
+		return req.Method == http.MethodGet || strings.HasSuffix(req.URL, "permanentDelete")
+	})
+}
+
 func TestKeepsUsingSendMailForSmallMail(t *testing.T) {
 	client := newApp(t)
 	graph := fake(client).Respond(sendURL, httpclienttest.Status(202))
@@ -162,5 +177,8 @@ func TestExplainsTheMissingMailReadWritePermission(t *testing.T) {
 
 	if !errors.Is(err, msgraphmail.ErrMissingMailReadWritePermission) || !strings.Contains(err.Error(), "Mail.ReadWrite") {
 		t.Fatalf("got %v, want ErrMissingMailReadWritePermission", err)
+	}
+	if status, ok := errors.AsType[*httpclient.StatusError](err); !ok || status.Response.Status != 403 || !permanent(err) {
+		t.Fatalf("got %v, want the 403 kept so a queued email fails for good", err)
 	}
 }

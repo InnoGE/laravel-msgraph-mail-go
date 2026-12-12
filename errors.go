@@ -21,3 +21,18 @@ var (
 	// a draft, which large mail needs.
 	ErrMissingMailReadWritePermission = errors.New("msgraphmail: large mail is sent through a draft, which needs the Mail.ReadWrite application permission and the app's access to the sender's mailbox")
 )
+
+// missingPermissionError is [ErrMissingMailReadWritePermission] around Graph's
+// 403. It wraps only the 403, so the queue still fails the email for good:
+// it retries errors that join a non-permanent one.
+type missingPermissionError struct{ err error }
+
+func (e missingPermissionError) Error() string {
+	return ErrMissingMailReadWritePermission.Error() + ": " + e.err.Error()
+}
+
+func (e missingPermissionError) Unwrap() error { return e.err }
+
+func (e missingPermissionError) Is(target error) bool {
+	return target == ErrMissingMailReadWritePermission
+}

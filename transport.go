@@ -164,7 +164,7 @@ func sendViaDraft(ctx context.Context, mailbox *httpclient.Client, message map[s
 		InternetMessageID string `json:"internetMessageId"`
 	}](ctx, "/users/{user}/messages")
 	if status, ok := errors.AsType[*httpclient.StatusError](err); ok && status.Response.Status == http.StatusForbidden {
-		return fmt.Errorf("%w: %w", ErrMissingMailReadWritePermission, err)
+		return missingPermissionError{err}
 	}
 	if err != nil {
 		return failed("creating the draft", err)
@@ -173,19 +173,14 @@ func sendViaDraft(ctx context.Context, mailbox *httpclient.Client, message map[s
 		return fmt.Errorf("msgraphmail: Microsoft Graph's draft has no id")
 	}
 
-	if !save && draft.InternetMessageID == "" {
-		err = fmt.Errorf("msgraphmail: Microsoft Graph's draft has no internetMessageId to find its Sent Items copy by")
-	} else {
-		err = completeDraft(ctx, mailbox.URLParameters("id", draft.ID), attachments)
-	}
-	if err != nil {
+	if err := completeDraft(ctx, mailbox.URLParameters("id", draft.ID), attachments); err != nil {
 		// The cleanup must outlive a cancelled send, or the draft and its attachments stay behind.
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
 		deleteQuietly(cleanup, mailbox, draft.ID)
 		return err
 	}
-	if !save {
+	if !save && draft.InternetMessageID != "" {
 		removeFromSentItems(ctx, mailbox, draft.InternetMessageID)
 	}
 

@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -80,13 +81,13 @@ func load(value, name string) (string, error) {
 	return string(contents), nil
 }
 
-// find returns the first PEM block of the given type.
-func find(contents, blockType string) *pem.Block {
+// find returns the first PEM block of one of the given types.
+func find(contents string, types ...string) *pem.Block {
 	rest := []byte(contents)
 	for {
 		var block *pem.Block
 		block, rest = pem.Decode(rest)
-		if block == nil || block.Type == blockType {
+		if block == nil || slices.Contains(types, block.Type) {
 			return block
 		}
 	}
@@ -94,39 +95,34 @@ func find(contents, blockType string) *pem.Block {
 
 // privateKey parses the first PEM private key in contents.
 func privateKey(contents, passphrase string) (*rsa.PrivateKey, error) {
-	rest := []byte(contents)
-	for {
-		var block *pem.Block
-		if block, rest = pem.Decode(rest); block == nil {
-			return nil, invalid("MICROSOFT_GRAPH_PRIVATE_KEY holds no PEM private key")
-		}
-		var key any
-		var err error
-		switch block.Type {
-		case "ENCRYPTED PRIVATE KEY":
-			if passphrase == "" {
-				return nil, invalid("the private key is encrypted: set MICROSOFT_GRAPH_KEY_PASSPHRASE")
-			}
-			if key, err = pkcs8.ParsePKCS8PrivateKey(block.Bytes, []byte(passphrase)); err != nil {
-				return nil, invalid("the private key can't be decrypted with MICROSOFT_GRAPH_KEY_PASSPHRASE")
-			}
-		case "PRIVATE KEY":
-			key, err = x509.ParsePKCS8PrivateKey(block.Bytes)
-		case "RSA PRIVATE KEY":
-			key, err = x509.ParsePKCS1PrivateKey(block.Bytes)
-		default:
-			continue
-		}
-		if err != nil {
-			return nil, invalid("MICROSOFT_GRAPH_PRIVATE_KEY isn't a valid private key")
-		}
-		rsaKey, ok := key.(*rsa.PrivateKey)
-		if !ok {
-			return nil, invalid("MICROSOFT_GRAPH_PRIVATE_KEY must be an RSA key")
-		}
-
-		return rsaKey, nil
+	block := find(contents, "ENCRYPTED PRIVATE KEY", "PRIVATE KEY", "RSA PRIVATE KEY")
+	if block == nil {
+		return nil, invalid("MICROSOFT_GRAPH_PRIVATE_KEY holds no PEM private key")
 	}
+	var key any
+	var err error
+	switch block.Type {
+	case "ENCRYPTED PRIVATE KEY":
+		if passphrase == "" {
+			return nil, invalid("the private key is encrypted: set MICROSOFT_GRAPH_KEY_PASSPHRASE")
+		}
+		if key, err = pkcs8.ParsePKCS8PrivateKey(block.Bytes, []byte(passphrase)); err != nil {
+			return nil, invalid("the private key can't be decrypted with MICROSOFT_GRAPH_KEY_PASSPHRASE")
+		}
+	case "PRIVATE KEY":
+		key, err = x509.ParsePKCS8PrivateKey(block.Bytes)
+	case "RSA PRIVATE KEY":
+		key, err = x509.ParsePKCS1PrivateKey(block.Bytes)
+	}
+	if err != nil {
+		return nil, invalid("MICROSOFT_GRAPH_PRIVATE_KEY isn't a valid private key")
+	}
+	rsaKey, ok := key.(*rsa.PrivateKey)
+	if !ok {
+		return nil, invalid("MICROSOFT_GRAPH_PRIVATE_KEY must be an RSA key")
+	}
+
+	return rsaKey, nil
 }
 
 func invalid(reason string) error {

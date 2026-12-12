@@ -44,6 +44,9 @@ func TestTheClientNeverSendsTheTokenElsewhere(t *testing.T) {
 		"https://graph.microsoft.com.example.test/v1.0/users",
 		"https://graph.microsoft.com/beta/users",
 		"http://graph.microsoft.com/v1.0/users",
+		"https://graph.microsoft.com/v1.0/../beta/users",
+		"https://graph.microsoft.com/v1.0/%2e%2e/beta/users",
+		"/../beta/users",
 	} {
 		if _, err := http.Get(ctx, url); !errors.Is(err, msgraphmail.ErrUntrustedURL) {
 			t.Errorf("got %v for %s, want ErrUntrustedURL", err, url)
