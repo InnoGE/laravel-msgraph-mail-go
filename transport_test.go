@@ -14,12 +14,6 @@ import (
 	msgraphmail "github.com/InnoGE/laravel-msgraph-mail-go"
 )
 
-func send(t testing.TB, client *laraveltest.Client, message mail.Message) error {
-	t.Helper()
-
-	return mail.To(mail.Addr("reader@example.test")).Send(client.Context(), message)
-}
-
 func TestSendsHTMLMailWithTheAccessToken(t *testing.T) {
 	client := newApp(t)
 	graph := fake(client).Respond(sendURL, httpclienttest.Status(202))
@@ -284,8 +278,8 @@ func TestAGraphRejectionKeepsTheHTTPErrorSoQueuesFailForGood(t *testing.T) {
 	err := send(t, client, mail.Message{Text: "Hi"})
 
 	status, ok := errors.AsType[*httpclient.StatusError](err)
-	if !ok || status.Response.Status != 400 {
-		t.Fatalf("got %v, want the 400 StatusError in the chain", err)
+	if !ok || status.Response.Status != 400 || !permanent(err) {
+		t.Fatalf("got %v, want the 400 StatusError in the chain, failing for good", err)
 	}
 	if !strings.Contains(err.Error(), "sending the email") {
 		t.Fatalf("got %v, want the failed step named", err)

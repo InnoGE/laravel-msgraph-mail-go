@@ -68,7 +68,8 @@ func NewClient(cfg Config) (*Client, error) {
 func (c *Client) HTTP() *httpclient.Client {
 	return unauthenticated.BaseURL(BaseURL).BeforeSending(func(req *http.Request) error {
 		u := req.URL
-		if u.Scheme != "https" || u.Host != "graph.microsoft.com" || u.User != nil || !strings.HasPrefix(u.Path, "/v1.0/") {
+		if u.Scheme != "https" || u.Host != "graph.microsoft.com" || u.User != nil ||
+			!strings.HasPrefix(u.Path, "/v1.0/") || leavesItsPath(u) {
 			return ErrUntrustedURL
 		}
 		token, err := c.accessToken(req.Context())
@@ -79,6 +80,18 @@ func (c *Client) HTTP() *httpclient.Client {
 
 		return nil
 	})
+}
+
+// leavesItsPath reports whether u has a ".." segment, which Graph would
+// resolve out of /v1.0. An encoded slash keeps ".." inside its segment.
+func leavesItsPath(u *url.URL) bool {
+	for _, segment := range strings.Split(u.EscapedPath(), "/") {
+		if s, _ := url.PathUnescape(segment); s == ".." {
+			return true
+		}
+	}
+
+	return false
 }
 
 // accessToken returns the cached access token, or requests a new one when it
