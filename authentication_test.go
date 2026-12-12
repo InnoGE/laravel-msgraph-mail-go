@@ -126,10 +126,8 @@ func verifyAssertion(t *testing.T, c certificate, form url.Values) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if into != nil {
-			if err := json.Unmarshal(raw, into); err != nil {
-				t.Fatal(err)
-			}
+		if err := json.Unmarshal(raw, into); err != nil {
+			t.Fatal(err)
 		}
 	}
 

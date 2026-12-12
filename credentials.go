@@ -92,34 +92,41 @@ func find(contents, blockType string) *pem.Block {
 	}
 }
 
+// privateKey parses the first PEM private key in contents.
 func privateKey(contents, passphrase string) (*rsa.PrivateKey, error) {
-	var key any
-	var err error
-	switch {
-	case find(contents, "ENCRYPTED PRIVATE KEY") != nil:
-		if passphrase == "" {
-			return nil, invalid("the private key is encrypted: set MICROSOFT_GRAPH_KEY_PASSPHRASE")
+	rest := []byte(contents)
+	for {
+		var block *pem.Block
+		if block, rest = pem.Decode(rest); block == nil {
+			return nil, invalid("MICROSOFT_GRAPH_PRIVATE_KEY holds no PEM private key")
 		}
-		key, err = pkcs8.ParsePKCS8PrivateKey(find(contents, "ENCRYPTED PRIVATE KEY").Bytes, []byte(passphrase))
+		var key any
+		var err error
+		switch block.Type {
+		case "ENCRYPTED PRIVATE KEY":
+			if passphrase == "" {
+				return nil, invalid("the private key is encrypted: set MICROSOFT_GRAPH_KEY_PASSPHRASE")
+			}
+			if key, err = pkcs8.ParsePKCS8PrivateKey(block.Bytes, []byte(passphrase)); err != nil {
+				return nil, invalid("the private key can't be decrypted with MICROSOFT_GRAPH_KEY_PASSPHRASE")
+			}
+		case "PRIVATE KEY":
+			key, err = x509.ParsePKCS8PrivateKey(block.Bytes)
+		case "RSA PRIVATE KEY":
+			key, err = x509.ParsePKCS1PrivateKey(block.Bytes)
+		default:
+			continue
+		}
 		if err != nil {
-			return nil, invalid("the private key can't be decrypted with MICROSOFT_GRAPH_KEY_PASSPHRASE")
+			return nil, invalid("MICROSOFT_GRAPH_PRIVATE_KEY isn't a valid private key")
 		}
-	case find(contents, "PRIVATE KEY") != nil:
-		key, err = x509.ParsePKCS8PrivateKey(find(contents, "PRIVATE KEY").Bytes)
-	case find(contents, "RSA PRIVATE KEY") != nil:
-		key, err = x509.ParsePKCS1PrivateKey(find(contents, "RSA PRIVATE KEY").Bytes)
-	default:
-		return nil, invalid("MICROSOFT_GRAPH_PRIVATE_KEY holds no PEM private key")
-	}
-	if err != nil {
-		return nil, invalid("MICROSOFT_GRAPH_PRIVATE_KEY isn't a valid private key")
-	}
-	rsaKey, ok := key.(*rsa.PrivateKey)
-	if !ok {
-		return nil, invalid("MICROSOFT_GRAPH_PRIVATE_KEY must be an RSA key")
-	}
+		rsaKey, ok := key.(*rsa.PrivateKey)
+		if !ok {
+			return nil, invalid("MICROSOFT_GRAPH_PRIVATE_KEY must be an RSA key")
+		}
 
-	return rsaKey, nil
+		return rsaKey, nil
+	}
 }
 
 func invalid(reason string) error {
@@ -150,11 +157,9 @@ func (c credentials) form(clientID, endpoint string, now time.Time) (url.Values,
 
 // assertion returns the RS256 JWT that proves the app holds the certificate.
 func (c credentials) assertion(clientID, endpoint string, now time.Time) (string, error) {
-	header, err := json.Marshal(map[string]string{"alg": "RS256", "typ": "JWT", "x5t": c.thumbprint})
-	if err != nil {
-		return "", err
-	}
-	claims, err := json.Marshal(map[string]any{
+	// Maps of strings and numbers always encode.
+	header, _ := json.Marshal(map[string]string{"alg": "RS256", "typ": "JWT", "x5t": c.thumbprint})
+	claims, _ := json.Marshal(map[string]any{
 		"aud": endpoint,
 		"iss": clientID,
 		"sub": clientID,
@@ -163,9 +168,6 @@ func (c credentials) assertion(clientID, endpoint string, now time.Time) (string
 		"iat": now.Add(-time.Minute).Unix(),
 		"exp": now.Add(10 * time.Minute).Unix(),
 	})
-	if err != nil {
-		return "", err
-	}
 
 	unsigned := base64.RawURLEncoding.EncodeToString(header) + "." + base64.RawURLEncoding.EncodeToString(claims)
 	digest := sha256.Sum256([]byte(unsigned))

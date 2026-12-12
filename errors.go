@@ -19,5 +19,5 @@ var (
 	ErrUntrustedURL = errors.New("msgraphmail: refusing to send the Microsoft Graph access token outside " + BaseURL)
 	// ErrMissingMailReadWritePermission means Microsoft Graph refused to create
 	// a draft, which large mail needs.
-	ErrMissingMailReadWritePermission = errors.New("msgraphmail: large mail is sent through a draft, which needs the Mail.ReadWrite application permission")
+	ErrMissingMailReadWritePermission = errors.New("msgraphmail: large mail is sent through a draft, which needs the Mail.ReadWrite application permission and the app's access to the sender's mailbox")
 )

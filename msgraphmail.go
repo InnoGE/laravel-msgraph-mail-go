@@ -8,6 +8,7 @@ package msgraphmail
 
 import (
 	"context"
+	"slices"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
@@ -65,8 +66,8 @@ func New(configure ...func(*Config)) *Package {
 }
 
 // Register installs the package. When microsoft-graph is the default mailer,
-// invalid settings stop the application from starting. Otherwise they fail
-// the mailer's first send.
+// or one the default failover mailer tries, invalid settings stop the
+// application from starting. Otherwise they fail the mailer's first send.
 func (p *Package) Register(app *laravel.Registrar) error {
 	cfg := ConfigFromEnv(app.Env())
 	for _, change := range p.configure {
@@ -75,7 +76,8 @@ func (p *Package) Register(app *laravel.Registrar) error {
 
 	client, err := NewClient(cfg)
 	if err != nil {
-		if app.Config().Mail.Mailer == Mailer {
+		mail := app.Config().Mail
+		if mail.Mailer == Mailer || mail.Mailer == "failover" && slices.Contains(mail.Failover, Mailer) {
 			return err
 		}
 		client = &Client{err: err}

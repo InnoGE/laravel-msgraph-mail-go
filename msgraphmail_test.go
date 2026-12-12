@@ -2,7 +2,6 @@ package msgraphmail_test
 
 import (
 	"errors"
-	"net/url"
 	"testing"
 
 	laravel "go.laravel.com"
@@ -23,14 +22,25 @@ func TestConfigureCallbacksRunAfterTheEnvironment(t *testing.T) {
 	}
 
 	graph.AssertSent(func(req *httpclienttest.Request) bool {
-		form, err := url.ParseQuery(string(req.Body))
-		return err == nil && isTokenRequest(req) && form.Get("client_secret") == "from-code"
+		return isTokenRequest(req) && req.Data()["client_secret"] == "from-code"
 	})
 }
 
 func TestInvalidSettingsStopTheAppWhenGraphIsTheDefaultMailer(t *testing.T) {
 	cfg := laraveltest.Config()
 	cfg.Mail.Mailer = msgraphmail.Mailer
+
+	_, err := laravel.New(laravel.Options{Config: cfg, Env: config.NewEnv(nil), Packages: []laravel.Package{msgraphmail.New()}})
+
+	if !errors.Is(err, msgraphmail.ErrMissingTenantID) {
+		t.Fatalf("got %v, want the app to refuse to start", err)
+	}
+}
+
+func TestInvalidSettingsStopTheAppWhenTheFailoverMailerUsesGraph(t *testing.T) {
+	cfg := laraveltest.Config()
+	cfg.Mail.Mailer = "failover"
+	cfg.Mail.Failover = []string{msgraphmail.Mailer, "log"}
 
 	_, err := laravel.New(laravel.Options{Config: cfg, Env: config.NewEnv(nil), Packages: []laravel.Package{msgraphmail.New()}})
 
@@ -73,7 +83,7 @@ func TestATransportServesAMailerOfYourOwn(t *testing.T) {
 	}
 
 	graph.AssertSent(func(req *httpclienttest.Request) bool {
-		return req.URL == sendURL && body(t, req)["saveToSentItems"] == true
+		return req.URL == sendURL && req.Data()["saveToSentItems"] == true
 	})
 }
 
@@ -86,7 +96,7 @@ func TestTheCommandSendsATestMail(t *testing.T) {
 		AssertErrorOutputContains("A test mail has been sent, please check if it arrived at reader@example.test.")
 
 	graph.AssertSent(func(req *httpclienttest.Request) bool {
-		m := message(t, req)
+		m := message(req)
 		return req.URL == "https://graph.microsoft.com/v1.0/users/other%40example.test/sendMail" &&
 			m["subject"] == "This is a test mail from Microsoft Graph" &&
 			equalJSON(m["toRecipients"], []any{map[string]any{"emailAddress": map[string]any{"address": "reader@example.test"}}})
@@ -101,7 +111,7 @@ func TestTheCommandAsksForTheRecipient(t *testing.T) {
 		AssertSuccessful()
 
 	graph.AssertSent(func(req *httpclienttest.Request) bool {
-		return equalJSON(message(t, req)["toRecipients"], []any{map[string]any{"emailAddress": map[string]any{"address": "asked@example.test"}}})
+		return equalJSON(message(req)["toRecipients"], []any{map[string]any{"emailAddress": map[string]any{"address": "asked@example.test"}}})
 	})
 }
 

@@ -46,23 +46,9 @@ func fake(client *laraveltest.Client) *httpclienttest.Fake {
 		PreventStrayRequests()
 }
 
-// body decodes a request's JSON body, or returns an empty map for a request
-// without one, like the token request.
-func body(t testing.TB, req *httpclienttest.Request) map[string]any {
-	t.Helper()
-	decoded := map[string]any{}
-	_ = json.Unmarshal(req.Body, &decoded)
-
-	return decoded
-}
-
 // message returns the message in a sendMail request's body.
-func message(t testing.TB, req *httpclienttest.Request) map[string]any {
-	t.Helper()
-	m, _ := body(t, req)["message"].(map[string]any)
-	if m == nil {
-		m = map[string]any{}
-	}
+func message(req *httpclienttest.Request) map[string]any {
+	m, _ := req.Data()["message"].(map[string]any)
 
 	return m
 }

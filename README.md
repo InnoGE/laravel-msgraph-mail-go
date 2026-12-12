@@ -108,9 +108,9 @@ MAIL_SAVE_TO_SENT_ITEMS=false
 Mail is sent from the mailbox in the email's `From` address, which defaults to `MAIL_FROM_ADDRESS`. It must be the
 primary SMTP address of a real mailbox in your tenant.
 
-Nothing contacts Microsoft while the application starts. When `microsoft-graph` is your default mailer, a missing ID or
-an unreadable certificate stops the application from starting, so you catch it at deploy time. Otherwise the mailer's
-first send fails with the same error.
+Nothing contacts Microsoft while the application starts. When `microsoft-graph` is your default mailer, or one your
+default failover mailer tries, a missing ID or an unreadable certificate stops the application from starting, so you
+catch it at deploy time. Otherwise the mailer's first send fails with the same error.
 
 To configure the package in code instead, pass a function to `New`. It runs after the package read the environment:
 
@@ -217,15 +217,11 @@ asks for the recipient.
 ## Using the Graph Client
 
 The authenticated client behind the transport is available for your own Microsoft Graph calls. It caches its access
-token and only ever sends the token to the Microsoft Graph API. Fill path segments with `URLParameters` so they are
+token, renews it as requests go out, and only ever sends it to the Microsoft Graph API. Fill path segments with `URLParameters` so they are
 encoded:
 
 ```go
-graph, err := msgraphmail.From(r).HTTP(r)
-if err != nil {
-    return web.Fail(err)
-}
-messages, err := graph.URLParameters("user", "support@example.com").
+messages, err := msgraphmail.From(r).HTTP().URLParameters("user", "support@example.com").
     GetJSON[MessageList](r, "/users/{user}/messages")
 ```
 

@@ -2,7 +2,6 @@ package msgraphmail_test
 
 import (
 	"errors"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -30,7 +29,7 @@ func TestSendsHTMLMailWithTheAccessToken(t *testing.T) {
 	}
 
 	graph.AssertSent(func(req *httpclienttest.Request) bool {
-		b, message := body(t, req), message(t, req)
+		b, message := req.Data(), message(req)
 		return req.URL == sendURL &&
 			req.HasHeader("Authorization", "Bearer graph-token") &&
 			b["saveToSentItems"] == false &&
@@ -51,7 +50,7 @@ func TestSendsTextMail(t *testing.T) {
 	}
 
 	graph.AssertSent(func(req *httpclienttest.Request) bool {
-		return equalJSON(message(t, req)["body"], map[string]any{"contentType": "Text", "content": "Just text"})
+		return equalJSON(message(req)["body"], map[string]any{"contentType": "Text", "content": "Just text"})
 	})
 }
 
@@ -70,7 +69,7 @@ func TestKeepsCCBCCReplyToAndDisplayNamesApart(t *testing.T) {
 	}
 
 	graph.AssertSent(func(req *httpclienttest.Request) bool {
-		message := message(t, req)
+		message := message(req)
 		return equalJSON(message["toRecipients"], []any{map[string]any{"emailAddress": map[string]any{"address": "reader@example.test", "name": "Reader"}}}) &&
 			equalJSON(message["ccRecipients"], []any{map[string]any{"emailAddress": map[string]any{"address": "cc@example.test", "name": "Carbon Copy"}}}) &&
 			equalJSON(message["bccRecipients"], []any{map[string]any{"emailAddress": map[string]any{"address": "bcc@example.test"}}}) &&
@@ -106,7 +105,7 @@ func TestSerializesAttachmentsWithTheirContentTypes(t *testing.T) {
 	}
 
 	graph.AssertSent(func(req *httpclienttest.Request) bool {
-		return equalJSON(message(t, req)["attachments"], []any{
+		return equalJSON(message(req)["attachments"], []any{
 			map[string]any{"@odata.type": "#microsoft.graph.fileAttachment", "contentBytes": "Zmlyc3Q=", "contentType": "text/plain", "isInline": false, "name": "notes.txt"},
 			map[string]any{"@odata.type": "#microsoft.graph.fileAttachment", "contentBytes": "JVBERg==", "contentType": "application/pdf", "isInline": false, "name": "invoice.pdf"},
 		})
@@ -127,7 +126,7 @@ func TestSendsInlineImagesNextToRegularAttachments(t *testing.T) {
 	}
 
 	graph.AssertSent(func(req *httpclienttest.Request) bool {
-		attachments, _ := message(t, req)["attachments"].([]any)
+		attachments, _ := message(req)["attachments"].([]any)
 		inline, regular := 0, 0
 		for _, a := range attachments {
 			a := a.(map[string]any)
@@ -156,7 +155,7 @@ func TestForwardsOnlyCustomXHeaders(t *testing.T) {
 	}
 
 	graph.AssertSent(func(req *httpclienttest.Request) bool {
-		return equalJSON(message(t, req)["internetMessageHeaders"], []any{map[string]any{"name": "X-Campaign", "value": "spring"}})
+		return equalJSON(message(req)["internetMessageHeaders"], []any{map[string]any{"name": "X-Campaign", "value": "spring"}})
 	})
 }
 
@@ -169,7 +168,7 @@ func TestOmitsInternetMessageHeadersWithoutCustomHeaders(t *testing.T) {
 	}
 
 	graph.AssertSent(func(req *httpclienttest.Request) bool {
-		_, ok := message(t, req)["internetMessageHeaders"]
+		_, ok := message(req)["internetMessageHeaders"]
 		return req.URL == sendURL && !ok
 	})
 }
@@ -186,7 +185,7 @@ func TestSavesToSentItemsWhenTheMailerSaysSo(t *testing.T) {
 	}
 
 	sent := sentTo(graph, sendURL)
-	if len(sent) != 2 || body(t, sent[0])["saveToSentItems"] != true || body(t, sent[1])["saveToSentItems"] != false {
+	if len(sent) != 2 || sent[0].Data()["saveToSentItems"] != true || sent[1].Data()["saveToSentItems"] != false {
 		t.Fatalf("got %d sends, want the first saved and the second not", len(sent))
 	}
 }
@@ -199,7 +198,7 @@ func TestAMessageCanAskToBeSavedToSentItems(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	graph.AssertSent(func(req *httpclienttest.Request) bool { return body(t, req)["saveToSentItems"] == true })
+	graph.AssertSent(func(req *httpclienttest.Request) bool { return req.Data()["saveToSentItems"] == true })
 }
 
 func TestQueuedMailKeepsItsSaveToSentItemsOption(t *testing.T) {
@@ -215,7 +214,7 @@ func TestQueuedMailKeepsItsSaveToSentItemsOption(t *testing.T) {
 	}
 
 	graph.AssertSent(func(req *httpclienttest.Request) bool {
-		return req.URL == sendURL && body(t, req)["saveToSentItems"] == true
+		return req.URL == sendURL && req.Data()["saveToSentItems"] == true
 	})
 }
 
@@ -255,12 +254,12 @@ func TestRequestsTheTokenWithTheClientSecret(t *testing.T) {
 	}
 
 	graph.AssertSent(func(req *httpclienttest.Request) bool {
-		form, err := url.ParseQuery(string(req.Body))
-		return err == nil && isTokenRequest(req) &&
-			form.Get("grant_type") == "client_credentials" &&
-			form.Get("client_id") == "client-id" &&
-			form.Get("client_secret") == "client-secret" &&
-			form.Get("scope") == "https://graph.microsoft.com/.default"
+		form := req.Data()
+		return isTokenRequest(req) &&
+			form["grant_type"] == "client_credentials" &&
+			form["client_id"] == "client-id" &&
+			form["client_secret"] == "client-secret" &&
+			form["scope"] == "https://graph.microsoft.com/.default"
 	})
 }
 

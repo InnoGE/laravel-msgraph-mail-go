@@ -54,34 +54,38 @@ func NewClient(cfg Config) (*Client, error) {
 	return &Client{tenantID: cfg.TenantID, clientID: cfg.ClientID, credentials: credentials}, nil
 }
 
-// HTTP returns an HTTP client that sends the access token to Microsoft Graph.
-// Relative URLs resolve against [BaseURL], so fill path segments with
-// URLParameters to have them encoded:
+// HTTP returns an HTTP client that sends the access token to Microsoft Graph,
+// fetching or renewing it as each request goes out. Relative URLs resolve
+// against [BaseURL], so fill path segments with URLParameters to have them
+// encoded:
 //
-//	graph, err := msgraphmail.From(ctx).HTTP(ctx)
-//	res, err := graph.URLParameters("user", "support@example.com").
+//	res, err := msgraphmail.From(ctx).HTTP().URLParameters("user", "support@example.com").
 //		Get(ctx, "/users/{user}/messages")
 //
 // Absolute URLs within [BaseURL], such as an @odata.nextLink, work too. Every
 // other URL fails with [ErrUntrustedURL]. Non-2xx responses return a
 // [*httpclient.StatusError].
-func (c *Client) HTTP(ctx context.Context) (*httpclient.Client, error) {
-	token, err := c.accessToken(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	return unauthenticated.BaseURL(BaseURL).Token(token).BeforeSending(func(req *http.Request) error {
+func (c *Client) HTTP() *httpclient.Client {
+	return unauthenticated.BaseURL(BaseURL).BeforeSending(func(req *http.Request) error {
 		u := req.URL
 		if u.Scheme != "https" || u.Host != "graph.microsoft.com" || u.User != nil || !strings.HasPrefix(u.Path, "/v1.0/") {
 			return ErrUntrustedURL
 		}
+		token, err := c.accessToken(req.Context())
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+
 		return nil
-	}), nil
+	})
 }
 
 // accessToken returns the cached access token, or requests a new one when it
 // expires within a minute.
+//
+// ponytail: one token request at a time, and callers waiting on the lock ignore
+// their ctx until it returns.
 func (c *Client) accessToken(ctx context.Context) (string, error) {
 	if c.err != nil {
 		return "", c.err
@@ -99,16 +103,12 @@ func (c *Client) accessToken(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	res, err := unauthenticated.Form(form).Post(ctx, endpoint)
-	if err != nil {
-		return "", fmt.Errorf("msgraphmail: couldn't get a Microsoft Graph access token: %w", err)
-	}
-	body, err := res.JSON[struct {
+	body, err := unauthenticated.Form(form).PostJSON[struct {
 		AccessToken string `json:"access_token"`
 		ExpiresIn   int    `json:"expires_in"`
-	}]()
+	}](ctx, endpoint)
 	if err != nil {
-		return "", fmt.Errorf("msgraphmail: couldn't read the Microsoft Graph access token: %w", err)
+		return "", fmt.Errorf("msgraphmail: couldn't get a Microsoft Graph access token: %w", err)
 	}
 	if body.AccessToken == "" {
 		return "", fmt.Errorf("msgraphmail: Microsoft's token response has no access_token")

@@ -57,7 +57,7 @@ func TestSendsLargeMailThroughADraftAndAnUploadSession(t *testing.T) {
 	if len(drafts) != 1 {
 		t.Fatalf("got %d drafts, want 1", len(drafts))
 	}
-	draft := body(t, drafts[0])
+	draft := drafts[0].Data()
 	if draft["subject"] != "Report" || !equalJSON(draft["internetMessageHeaders"], []any{map[string]any{"name": "X-Report", "value": "monthly"}}) {
 		t.Fatalf("got draft %v", draft)
 	}
@@ -66,7 +66,7 @@ func TestSendsLargeMailThroughADraftAndAnUploadSession(t *testing.T) {
 	}
 
 	graph.AssertSent(func(req *httpclienttest.Request) bool {
-		return strings.HasSuffix(req.URL, "/createUploadSession") && equalJSON(body(t, req)["AttachmentItem"], map[string]any{
+		return strings.HasSuffix(req.URL, "/createUploadSession") && equalJSON(req.Data()["AttachmentItem"], map[string]any{
 			"attachmentType": "file", "contentType": "application/pdf", "isInline": false, "name": "report.pdf", "size": 3_500_000,
 		})
 	})
@@ -90,7 +90,7 @@ func TestSendsLargeMailThroughADraftAndAnUploadSession(t *testing.T) {
 	}
 
 	graph.AssertSent(func(req *httpclienttest.Request) bool {
-		return req.URL == draftURL+"/attachments" && body(t, req)["name"] == "notes.txt"
+		return req.URL == draftURL+"/attachments" && req.Data()["name"] == "notes.txt"
 	})
 	graph.AssertSent(func(req *httpclienttest.Request) bool { return req.URL == draftURL+"/send" })
 	graph.AssertSent(func(req *httpclienttest.Request) bool {
