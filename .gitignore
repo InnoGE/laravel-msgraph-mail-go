@@ -1,0 +1,11 @@
+# Go
+/coverage.out
+*.test
+
+# Local
+.env
+go.work
+go.work.sum
+.idea/
+.vscode/
+.DS_Store
