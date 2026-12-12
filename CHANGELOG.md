@@ -2,7 +2,7 @@
 
 All notable changes to `github.com/InnoGE/laravel-msgraph-mail-go` will be documented in this file.
 
-## v0.1.0 - Unreleased
+## v0.1.0 - 2026-12-12
 
 - Port of `innoge/laravel-msgraph-mail` 3.x to Laravel Go.
 - `microsoft-graph` mail transport with client secret and certificate authentication.
